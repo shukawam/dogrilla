@@ -1,5 +1,5 @@
 [tools]
-# YAML のアンカー・マージキーの扱いが版で変わるので固定する（config/kongctl.yaml.tmpl のコメント参照）
+# config/kongctl.yaml.tmpl は YAML のアンカーとマージキーに依存しており、その扱いが版で変わるので固定する
 "github:Kong/kongctl" = "1.26.0"
 
 [tasks.doctor]

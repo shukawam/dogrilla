@@ -5,3 +5,4 @@
 config/kongctl.yaml
 compose.override.yaml
 mise.local.toml
+docs/

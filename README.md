@@ -70,4 +70,3 @@ Claude Code の `/status` で、Anthropic base URL が `http://localhost:18000/c
 | `bin/` | `claude-kong` / `codex-kong` / `kong-up` |
 | `mise/global.toml` | グローバルな mise タスク（`mise run install` で conf.d にリンク） |
 | `scripts/` | セットアップと確認のスクリプト（`mise run` から呼ぶ） |
-| `docs/design-notes.md` | なぜこの構成なのか、実測で分かったこと |
