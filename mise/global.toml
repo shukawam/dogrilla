@@ -19,7 +19,7 @@ raw = true
 quiet = true
 run = '''
 #!/usr/bin/env bash
-exec codex-kong "$@"
+exec codex-kong --approve-for-me "$@"
 '''
 
 [tasks."kong:up"]
