@@ -11,7 +11,7 @@ description = "証明書の作成から Konnect への適用、Virtual Key の�
 run = "scripts/konnect.sh setup"
 
 [tasks.install]
-description = "claude-kong / codex-kong / kong-up を PATH に置き（既定 ~/.local/bin、BIN_DIR で変更）、グローバルな mise タスクを登録する"
+description = "claude-kong / codex-kong / agy-kong / kong-up を PATH に置き（既定 ~/.local/bin、BIN_DIR で変更）、グローバルな mise タスクを登録する"
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail

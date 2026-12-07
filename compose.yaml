@@ -63,3 +63,11 @@ services:
     restart: on-failure
     volumes:
       - ./codex-upstream/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf:ro
+
+  # agy 用。理由は agy-upstream/nginx.conf の先頭。前段の中継は bin/agy-kong が起動ごとに立てる
+  agy-upstream:
+    image: openresty/openresty:1.27.1.2-alpine
+    networks: [kong-network]
+    restart: on-failure
+    volumes:
+      - ./agy-upstream/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf:ro

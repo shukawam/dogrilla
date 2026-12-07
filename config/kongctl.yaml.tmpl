@@ -24,6 +24,11 @@ ai_gateways:
         display_name: ChatGPT Codex backend (client-provided auth)
         type: openai
         config: *client-provided-auth
+      - ref: agy-subscription-passthrough
+        name: agy-subscription-passthrough
+        display_name: Antigravity Cloud Code backend (client-provided auth)
+        type: gemini
+        config: *client-provided-auth
 
     auth_strategies:
       - ref: virtual-key-auth
@@ -159,6 +164,52 @@ ai_gateways:
         <<: [*model-base, *codex]
         config: {<<: *model-config, route: {paths: [/codex], model: {body_param: model, values: [gpt-5.6-luna]}}}
         targets: [{<<: *codex-target, name: gpt-5.6-luna}]
+
+      # agy のモデル ID には effort（-low など）が付くが、価格表にあるのは付かない名前なので、Model 名・target 名はそちらにする。
+      # Kong は本文の model を target 名に書き換えるので、agy-upstream が元の ID に戻す。
+      # ここに無い ID は bin/agy-kong の前段中継が Kong を通さず Google に流す（集計されない）
+      - ref: agy-gemini-4-neon
+        name: gemini-4-neon
+        display_name: gemini-4-neon (Antigravity subscription)
+        <<:
+          - *model-base
+          - &agy
+            formats: [{type: gemini}]
+            capabilities: [generate]
+        config: {<<: *model-config, route: {paths: [/agy], model: {body_param: model, values: [gemini-4-neon-low, gemini-4-neon-medium, gemini-4-neon-high, gemini-4-neon-xhigh]}}}
+        targets:
+          - <<: &agy-target
+              provider: agy-subscription-passthrough
+              # gemini の target は true を受け付けない。auth を何も持たない Provider なので、agy の Authorization はそのまま上流に届く
+              allow_auth_override: false
+              config:
+                type: gemini
+                upstream_url: http://agy-upstream:8080
+            name: gemini-4-neon
+      - ref: agy-gemini-4-carbon
+        name: gemini-4-carbon
+        display_name: gemini-4-carbon (Antigravity subscription)
+        <<: [*model-base, *agy]
+        config: {<<: *model-config, route: {paths: [/agy], model: {body_param: model, values: [gemini-4-carbon-low, gemini-4-carbon-medium, gemini-4-carbon-high, gemini-4-carbon-xhigh]}}}
+        targets: [{<<: *agy-target, name: gemini-4-carbon}]
+      - ref: agy-gemini-4-hydrogen
+        name: gemini-4-hydrogen
+        display_name: gemini-4-hydrogen (Antigravity subscription)
+        <<: [*model-base, *agy]
+        config: {<<: *model-config, route: {paths: [/agy], model: {body_param: model, values: [gemini-4-hydrogen-low, gemini-4-hydrogen-medium, gemini-4-hydrogen-high, gemini-4-hydrogen-xhigh]}}}
+        targets: [{<<: *agy-target, name: gemini-4-hydrogen}]
+      - ref: agy-gemini-4-argon
+        name: gemini-4-argon
+        display_name: gemini-4-argon (Antigravity subscription)
+        <<: [*model-base, *agy]
+        config: {<<: *model-config, route: {paths: [/agy], model: {body_param: model, values: [gemini-4-argon-low, gemini-4-argon-medium, gemini-4-argon-high, gemini-4-argon-xhigh]}}}
+        targets: [{<<: *agy-target, name: gemini-4-argon}]
+      - ref: agy-gemini-3.8-flash
+        name: gemini-3.8-flash
+        display_name: gemini-3.8-flash (Antigravity subscription)
+        <<: [*model-base, *agy]
+        config: {<<: *model-config, route: {paths: [/agy], model: {body_param: model, values: [gemini-3.8-flash-low, gemini-3.8-flash-medium, gemini-3.8-flash-high]}}}
+        targets: [{<<: *agy-target, name: gemini-3.8-flash}]
 
     data_plane_certificates:
       - ref: agent-gateway-cert

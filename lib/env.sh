@@ -88,3 +88,32 @@ compose() {
   # サブシェルで cd するのは、compose.override.yaml を自動で拾わせるため（-f を明示すると拾わない）
   (cd "$ROOT" && env -u CONTROL_PLANE_ID -u KONNECT_REGION -u KONG_PROXY_PORT -u KONG_STATUS_PORT docker compose "$@")
 }
+
+# カレントディレクトリのリポジトリ名とブランチを、改行区切りの "ai-cost-scm-*: 値" で出す。SCM_TAG_EXCLUDE_DIRS の配下では何も出さない
+scm_headers() {
+  local d remote repo branch
+  local -a excludes lines=()
+  IFS=: read -r -a excludes <<< "$(env_or_file SCM_TAG_EXCLUDE_DIRS)"
+  # macOS 標準の bash 3.2 は set -u で空配列の展開を unbound variable にする
+  for d in ${excludes[@]+"${excludes[@]}"}; do
+    [ -n "$d" ] || continue
+    d="${d/#\~/$HOME}"
+    case "$(pwd -P)/" in "${d%/}/"*) return 0 ;; esac
+  done
+  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
+
+  remote=$(git remote get-url origin 2>/dev/null || true)
+  if [ -n "$remote" ]; then
+    repo=$(printf '%s' "$remote" | sed -E 's#\.git$##; s#^.*[:/]([^/]+/[^/]+)$#\1#')
+    case "$remote" in
+      *github.com*) lines+=("ai-cost-scm-provider: github") ;;
+      *gitlab*)     lines+=("ai-cost-scm-provider: gitlab") ;;
+    esac
+    lines+=("ai-cost-scm-repository: ${repo}")
+  fi
+  # 空の値を送ると、落ちずに " " というタグ値になる
+  branch=$(git branch --show-current 2>/dev/null || true)
+  [ -n "$branch" ] && lines+=("ai-cost-scm-branch: ${branch}")
+  [ ${#lines[@]} -gt 0 ] && printf '%s\n' "${lines[@]}"
+  return 0
+}

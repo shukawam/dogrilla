@@ -21,31 +21,8 @@ export CLAUDE_CODE_GATEWAY_HINT_HEADERS=1
 # Authorization は claude.ai の OAuth トークンが使うので、Kong の認証は apikey で送る
 headers="apikey: ${key}"
 
-send_scm=1
-IFS=: read -r -a excludes <<< "$(env_or_file SCM_TAG_EXCLUDE_DIRS)"
-# macOS 標準の bash 3.2 は set -u で空配列の展開を unbound variable にする
-for d in ${excludes[@]+"${excludes[@]}"}; do
-  [ -n "$d" ] || continue
-  d="${d/#\~/$HOME}"
-  case "$(pwd -P)/" in "${d%/}/"*) send_scm=0 ;; esac
-done
-
-if [ "$send_scm" = 1 ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  remote=$(git remote get-url origin 2>/dev/null || true)
-  if [ -n "$remote" ]; then
-    repo=$(printf '%s' "$remote" | sed -E 's#\.git$##; s#^.*[:/]([^/]+/[^/]+)$#\1#')
-    case "$remote" in
-      *github.com*) headers+=$'\n'"ai-cost-scm-provider: github" ;;
-      *gitlab*)     headers+=$'\n'"ai-cost-scm-provider: gitlab" ;;
-    esac
-    headers+=$'\n'"ai-cost-scm-repository: ${repo}"
-  fi
-  # 空の値を送ると、落ちずに " " というタグ値になる
-  branch=$(git branch --show-current 2>/dev/null || true)
-  if [ -n "$branch" ]; then
-    headers+=$'\n'"ai-cost-scm-branch: ${branch}"
-  fi
-fi
+scm=$(scm_headers)
+[ -n "$scm" ] && headers+=$'\n'"$scm"
 # リポジトリの .claude/settings.json に env.ANTHROPIC_CUSTOM_HEADERS があると、これが丸ごと置き換わって apikey が消え 401 になる
 export ANTHROPIC_CUSTOM_HEADERS="$headers"
 

@@ -14,7 +14,7 @@ doctor() {
   for c in docker kongctl jq curl openssl envsubst; do
     command -v "$c" >/dev/null && ok "$c" || ng "$c がありません（mise install / brew install gettext など）"
   done
-  for c in claude codex op; do
+  for c in claude codex agy op; do
     command -v "$c" >/dev/null && ok "$c" || warn "$c がありません（使うときだけ必要）"
   done
   docker info >/dev/null 2>&1 && ok "docker daemon" || ng "docker が起動していません"
@@ -35,8 +35,8 @@ doctor() {
     [ -n "$(env_get KONG_VIRTUAL_KEY)$(env_get KONG_VIRTUAL_KEY_OP_REF)" ] && ok "Virtual Key" || warn "Virtual Key が未設定（mise run virtual-key）"
   fi
 
-  echo "環境変数（残っているとサブスクリプションではなく API 課金になる。claude-kong / codex-kong は自分で外す）"
-  for v in ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY; do
+  echo "環境変数（残っているとサブスクリプションではなく API 課金になる。claude-kong / codex-kong / agy-kong は自分で外す）"
+  for v in ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY GEMINI_API_KEY GOOGLE_API_KEY AGY_LLM_GATEWAY_URL; do
     [ -n "${!v:-}" ] && warn "$v が設定されています" || ok "$v なし"
   done
   return $fail

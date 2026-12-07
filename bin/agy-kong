@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# usage: agy-kong [agy args...]
+set -euo pipefail
+# shellcheck source=../lib/env.sh
+. "$(dirname "$(readlink -f "$0")")/../lib/env.sh"
+
+"$ROOT/bin/kong-up"
+# kong-up は DP が動いていれば何もしないので、agy-upstream を足す前から動いている環境ではここで起こす
+if [ -z "$(compose ps -q --status running agy-upstream)" ]; then
+  compose up -d agy-upstream >/dev/null
+fi
+unset KONNECT_PAT
+KONG_VIRTUAL_KEY=$(resolve_virtual_key)
+AGY_KONG_HEADERS=$(scm_headers)
+# 前段の中継はこの ID だけを Kong に送る。正本は config/kongctl.yaml.tmpl の /agy の Model
+AGY_KONG_MODELS=$(grep -E 'paths: \[/agy\]' "$ROOT/config/kongctl.yaml.tmpl" | sed -E 's/.*values: \[([^]]*)\].*/\1/' | tr ',' ' ' | xargs)
+export KONG_VIRTUAL_KEY AGY_KONG_HEADERS AGY_KONG_MODELS
+# どれかがあると Google ログインではなく API キーかゲートウェイ認証の経路になる
+unset GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_GEMINI_BASE_URL AGY_LLM_GATEWAY_URL AGY_LLM_GATEWAY_API_KEY
+
+name="dogrilla-agy-front-$$"
+# -e は値を書かずに渡す。値を書くと ps に Virtual Key が出る
+docker run -d --rm --name "$name" \
+  --network dogrilla_kong-network \
+  -p 127.0.0.1::8080 \
+  -e KONG_VIRTUAL_KEY -e AGY_KONG_HEADERS -e AGY_KONG_MODELS \
+  -v "$ROOT/agy-front/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf:ro" \
+  openresty/openresty:1.27.1.2-alpine >/dev/null
+unset KONG_VIRTUAL_KEY
+
+seen=0
+cleanup() {
+  seen=$(docker logs "$name" 2>/dev/null | grep -c ' /v1internal:' || true)
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  if [ "$seen" = 0 ] && [ "${AGY_RAN:-0}" = 1 ]; then
+    echo "warn: agy が前段の中継に一度も来ていません。CLOUD_CODE_URL が効かなくなり、Google に直接つながった可能性があります（この利用は集計されていません）" >&2
+  fi
+}
+trap cleanup EXIT
+
+port=$(docker port "$name" 8080/tcp | head -n 1 | sed -E 's/.*:([0-9]+)$/\1/')
+[ -n "$port" ] || die "前段の中継のポートを取得できませんでした（docker logs $name）"
+for _ in $(seq 1 20); do
+  curl -sf -o /dev/null --max-time 1 "http://127.0.0.1:${port}/__ready" && break
+  sleep 0.2
+done
+
+# 非公開の環境変数。agy が Cloud Code（daily-cloudcode-pa）に向ける先を差し替える
+export CLOUD_CODE_URL="http://127.0.0.1:${port}"
+AGY_RAN=1
+# exec しないのは、終了後に中継を片付けるため
+agy "$@"

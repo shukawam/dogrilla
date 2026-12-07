@@ -22,6 +22,16 @@ run = '''
 exec codex-kong --approve-for-me "$@"
 '''
 
+[tasks."agy:kong"]
+description = "ローカル Kong 経由で agy（Antigravity CLI）を起動（dogrilla）"
+dir = "{{cwd}}"
+raw = true
+quiet = true
+run = '''
+#!/usr/bin/env bash
+exec agy-kong "$@"
+'''
+
 [tasks."kong:up"]
 description = "ローカルの Kong AI Gateway（DP）を起動する（dogrilla）"
 run = "kong-up"

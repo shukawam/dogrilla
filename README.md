@@ -1,14 +1,14 @@
 # dogrilla
 
-個人のサブスクリプション（Claude Max、ChatGPT）で動く Claude Code と Codex CLI のリクエストをローカルの Kong AI Gateway に通し、Konnect の AI Cost Management で利用者（Principal）・セッション・リポジトリ単位に見るための環境です。サブスクリプションのログインはそのまま上流に届くので、API 課金にはなりません。
+個人のサブスクリプション（Claude Max、ChatGPT、Google の Antigravity）で動く Claude Code、Codex CLI、agy（Antigravity CLI）のリクエストをローカルの Kong AI Gateway に通し、Konnect の AI Cost Management で利用者（Principal）・セッション・リポジトリ単位に見るための環境です。サブスクリプションのログインはそのまま上流に届くので、API 課金にはなりません。
 
 ```
-Claude Code / Codex CLI（各自のログインのまま）
-  │  http://localhost:18000/{claude,codex}   Authorization: <サブスクリプションのトークン>、apikey: <Virtual Key>
+Claude Code / Codex CLI / agy（各自のログインのまま）
+  │  http://localhost:18000/{claude,codex,agy}   Authorization: <サブスクリプションのトークン>、apikey: <Virtual Key>
   ▼
 Kong AI Gateway DP（docker、127.0.0.1 のみ）   apikey を Principal に解決して外し、本文の model で Model を選ぶ
   ▼
-api.anthropic.com / chatgpt.com（Codex は compose 内の中継を経由）
+api.anthropic.com / chatgpt.com / daily-cloudcode-pa.googleapis.com（Codex と agy は compose 内の中継を経由）
 ```
 
 ## 必要なもの
@@ -16,7 +16,7 @@ api.anthropic.com / chatgpt.com（Codex は compose 内の中継を経由）
 - Konnect の org と、AI Gateway を作れる Personal Access Token
 - Kong Identity の directory `default` に、自分の Principal があること
 - docker、[mise](https://mise.jdx.dev/)、jq、openssl、envsubst（macOS なら `brew install gettext`）
-- 使う方の `claude` / `codex`（ログイン済み）
+- 使うものの `claude` / `codex` / `agy`（ログイン済み）
 
 ## セットアップ
 
@@ -30,7 +30,7 @@ mise run principals -- <自分の名前の一部>   # 出てきた ID を .env �
 mise run doctor
 mise run setup                      # 証明書 → Konnect に適用 → Attribution → Virtual Key 発行 → DP 起動
 mise run smoke
-mise run install                    # claude-kong / codex-kong / kong-up を ~/.local/bin に、グローバルな mise タスクを conf.d にリンク
+mise run install                    # claude-kong / codex-kong / agy-kong / kong-up を ~/.local/bin に、グローバルな mise タスクを conf.d にリンク
 ```
 
 `mise run setup` は何度実行しても構いません。Konnect には `<PREFIX>-agent-gateway` という AI Gateway が namespace `<PREFIX>-agent-gateway` で作られ、ほかの人のリソースには触れません。
@@ -40,17 +40,27 @@ mise run install                    # claude-kong / codex-kong / kong-up を ~/.
 ```bash
 claude-kong                  # Kong 経由の Claude Code。引数はそのまま claude に渡る
 codex-kong -m gpt-6-luna     # Kong 経由の Codex
-kong-up stop                 # DP を止める（claude-kong / codex-kong は必要なら自動で起動する）
+agy-kong                     # Kong 経由の agy。引数はそのまま agy に渡る
+kong-up stop                 # DP を止める（claude-kong / codex-kong / agy-kong は必要なら自動で起動する）
 kong-up logs
 ```
 
-同じことは、どのディレクトリからでも `mise run claude:kong` / `codex:kong` / `kong:up` / `kong:down` / `kong:logs` でもできます（`mise/global.toml`）。自分用の使い分け（アカウントごとのタスクなど）は、リポジトリに入れずに `~/.config/mise/conf.d/` の別ファイルに書きます。
+同じことは、どのディレクトリからでも `mise run claude:kong` / `codex:kong` / `agy:kong` / `kong:up` / `kong:down` / `kong:logs` でもできます（`mise/global.toml`）。自分用の使い分け（アカウントごとのタスクなど）は、リポジトリに入れずに `~/.config/mise/conf.d/` の別ファイルに書きます。
 
 Claude Code の `/status` で、Anthropic base URL が `http://localhost:18000/claude`、ログイン方法が claude.ai アカウントになっていれば正しく通っています。
 
 - 複数の Claude アカウントを使い分けるときは、`CLAUDE_CONFIG_DIR=~/.claude-other claude-kong` のようにプロファイルを分けます。利用者を分けて集計したいなら、`KONG_VIRTUAL_KEY=... claude-kong` で別の Principal の Virtual Key を渡します。
 - Git リポジトリの中で起動すると、リポジトリ名とブランチを Konnect のタグ（`scm-*`）に送ります。送りたくないディレクトリは `.env` の `SCM_TAG_EXCLUDE_DIRS` に書きます。
 - Virtual Key を `.env` に置きたくないときは、`KONG_VIRTUAL_KEY` を空にして `KONG_VIRTUAL_KEY_OP_REF="op://..."` を設定します。呼び出し時の環境変数（`KONG_VIRTUAL_KEY`、`KONG_VIRTUAL_KEY_OP_REF` の順）は `.env` より優先されます。
+
+## agy について
+
+agy は Cloud Code の API（`daily-cloudcode-pa.googleapis.com/v1internal:*`）に Google ログインのトークンで問い合わせます。`agy-kong` は起動のたびに前段の中継（`agy-front/nginx.conf` の OpenResty コンテナ）を立て、非公開の環境変数 `CLOUD_CODE_URL` で agy をそこに向けます。agy には Cloud Code 宛てに任意のヘッダーを足す設定が無いので、Virtual Key と scm タグは中継が付けます。中継は agy の終了と一緒に消えます。
+
+- Kong を通るのは `config/kongctl.yaml.tmpl` の `/agy` の Model に書いたモデル ID の推論だけです。起動時のアカウント確認などの呼び出しと、ここに無いモデル（agy 経由の Claude など）の推論は Google に直接流れ、集計されません。
+- agy のモデル ID には effort（`-low` / `-high` など）が付きますが、Kong の価格表にあるのは付かない名前（`gemini-4-neon` など）です。Model 名はそちらに合わせ、effort 付きの ID を `values` に並べます。
+- `CLOUD_CODE_URL` は公開された設定ではないので、agy の更新で効かなくなるかもしれません。そのとき agy は Google に直接つながって動き続けるので、`agy-kong` は終了時に中継へ一度もリクエストが来ていなければ警告を出します。
+- `GEMINI_API_KEY` / `GOOGLE_API_KEY` / `AGY_LLM_GATEWAY_*` があると Google ログインではない経路（API 課金かゲートウェイ認証）になります。`agy-kong` は外します。
 
 ## 注意点
 
@@ -67,6 +77,8 @@ Claude Code の `/status` で、Anthropic base URL が `http://localhost:18000/c
 | `config/kongctl.yaml.tmpl` | Konnect の宣言的設定。`config/kongctl.yaml` はここから生成される（git 管理外） |
 | `compose.yaml` | DP と Codex 用の中継。手元だけの変更は `compose.override.yaml`（git 管理外）に書く |
 | `codex-upstream/nginx.conf` | ChatGPT のバックエンドへの中継 |
-| `bin/` | `claude-kong` / `codex-kong` / `kong-up` |
+| `agy-upstream/nginx.conf` | Kong から Cloud Code への中継（compose に常駐） |
+| `agy-front/nginx.conf` | agy から Kong への前段の中継（`agy-kong` が起動ごとに立てる） |
+| `bin/` | `claude-kong` / `codex-kong` / `agy-kong` / `kong-up` |
 | `mise/global.toml` | グローバルな mise タスク（`mise run install` で conf.d にリンク） |
 | `scripts/` | セットアップと確認のスクリプト（`mise run` から呼ぶ） |
