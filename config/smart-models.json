@@ -1,0 +1,46 @@
+{
+  "classifier": "jev",
+  "classifiers": {
+    "jev": {"type": "custom", "name": "jev", "url": "http://kong:8000/jev", "context_window": 131072, "virtual_key": true},
+    "local": {"type": "custom", "name": "kev", "url": "http://classifier-shim:8080", "context_window": 4096}
+  },
+  "jev": {
+    "provider": {"name": "typesafe", "display_name": "TypeSafe AI", "type": "typesafe"},
+    "model": {
+      "name": "jev", "display_name": "jev (TypeSafe, intelligent routing classifier)", "type": "model", "enabled": true,
+      "formats": [{"type": "typesafe"}], "capabilities": ["decisions"],
+      "config": {"route": {"paths": ["/jev"]}, "logging": {"payloads": false}},
+      "targets": [{"name": "jev-latest", "provider": "typesafe", "config": {"type": "typesafe", "input_cost": 0.042, "output_cost": 0}}]
+    }
+  },
+  "cost_quality_tradeoff": "balanced",
+  "models": [
+    {
+      "name": "claude-smart",
+      "display_name": "claude-smart (intelligent routing, Max subscription)",
+      "path": "/claude",
+      "formats": [{"type": "anthropic"}],
+      "capabilities": ["generate"],
+      "target": {"provider": "anthropic-subscription-passthrough", "allow_auth_override": true, "config": {"type": "anthropic"}},
+      "targets": ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
+    },
+    {
+      "name": "codex-smart",
+      "display_name": "codex-smart (intelligent routing, ChatGPT subscription)",
+      "path": "/codex",
+      "formats": [{"type": "openai"}],
+      "capabilities": ["agentic"],
+      "target": {"provider": "chatgpt-subscription-passthrough", "allow_auth_override": true, "config": {"type": "openai", "upstream_url": "http://codex-upstream:8080/backend-api/codex/responses"}},
+      "targets": ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-luna"]
+    },
+    {
+      "name": "agy-smart",
+      "display_name": "agy-smart (intelligent routing, Antigravity subscription)",
+      "path": "/agy",
+      "formats": [{"type": "gemini"}],
+      "capabilities": ["generate"],
+      "target": {"provider": "agy-subscription-passthrough", "allow_auth_override": false, "config": {"type": "gemini", "upstream_url": "http://agy-upstream:8080"}},
+      "targets": ["gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-argon", "gemini-3.8-flash"]
+    }
+  ]
+}

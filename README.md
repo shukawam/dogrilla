@@ -62,6 +62,20 @@ agy は Cloud Code の API（`daily-cloudcode-pa.googleapis.com/v1internal:*`）
 - `CLOUD_CODE_URL` は公開された設定ではないので、agy の更新で効かなくなるかもしれません。そのとき agy は Google に直接つながって動き続けるので、`agy-kong` は終了時に中継へ一度もリクエストが来ていなければ警告を出します。
 - `GEMINI_API_KEY` / `GOOGLE_API_KEY` / `AGY_LLM_GATEWAY_*` があると Google ログインではない経路（API 課金かゲートウェイ認証）になります。`agy-kong` は外します。
 
+## smart モデル（Intelligent Routing）
+
+`claude-smart` / `codex-smart` は、Kong の Intelligent Routing が依頼の種類を分類し、候補のモデル（`config/smart-models.json` の `targets`）からコストと品質の釣り合いで 1 つを選ぶ Model です。分類は会話の最初の 1 回だけで、その後は同じモデルに固定されます。org で Intelligent Routing が有効になっている必要があります（private beta。#ask-intelligent-routing で org ID を伝えて頼む）。
+
+```bash
+claude-kong --model claude-smart   # /model の一覧にも「Smart (Kong)」として出る
+codex-kong -m codex-smart
+```
+
+- 分類には TypeSafe の jev を Kong の `/jev` 経由で使います。Konnect のゲートウェイに Vault `vault`（Config Store 型）を作り、`TYPESAFE_API_KEY` に `Bearer <key>` を保存してから `scripts/smart-models.sh apply` を実行します。別の Vault やキーそのものを使うときは `.env` の `TYPESAFE_AUTH_REF` / `TYPESAFE_API_KEY` に書きます。
+- smart の Model と jev は kongctl（1.33 まで）の宣言に書けないので、`scripts/smart-models.sh` が API で作ります。kongctl は intelligent の Model があると Model の一覧を読めないため、`mise run diff` / `sync` / `setup` は smart の Model をいったん消してから戻します。
+- 手元の classifier（Kong/ai-intelligent-router-classifier をビルドしたもの）も使えます。`config/smart-models.json` の `classifier` を `local` にし、`COMPOSE_PROFILES=smart` で `classifier` と `classifier-shim` を起動します。Kong 2.4.0 とは要求の形が合わないので `classifier-shim` が変換しますが、512 トークンしか読めないため Claude Code の依頼はほぼ general 扱いになります。
+- `agy-smart` は Konnect にはありますが、agy の中継が未対応なのでまだ使えません。
+
 ## 注意点
 
 - `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` / `CLAUDE_CODE_OAUTH_TOKEN` / `apiKeyHelper` のどれかが有効だと、サブスクリプションではなく API 課金になります。`claude-kong` は環境変数を外しますが、`settings.json` の `apiKeyHelper` は外せません。
@@ -76,6 +90,8 @@ agy は Cloud Code の API（`daily-cloudcode-pa.googleapis.com/v1internal:*`）
 | `.env` | 各自の設定と秘密情報（git 管理外）。雛形は `.env.example` |
 | `config/kongctl.yaml.tmpl` | Konnect の宣言的設定。`config/kongctl.yaml` はここから生成される（git 管理外） |
 | `compose.yaml` | DP と Codex 用の中継。手元だけの変更は `compose.override.yaml`（git 管理外）に書く |
+| `config/smart-models.json` | smart の Model と jev、classifier の選択。`scripts/smart-models.sh apply` が API で反映する |
+| `classifier-shim/nginx.conf` | Kong と手元の classifier の要求の形の違いを埋める中継（`smart` profile のときだけ起動） |
 | `codex-upstream/nginx.conf` | ChatGPT のバックエンドへの中継 |
 | `agy-upstream/nginx.conf` | Kong から Cloud Code への中継（compose に常駐） |
 | `agy-front/nginx.conf` | agy から Kong への前段の中継（`agy-kong` が起動ごとに立てる） |

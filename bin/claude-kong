@@ -18,6 +18,13 @@ export ANTHROPIC_BASE_URL
 # カスタム base URL では既定でオフ。無いと agent-request-kind / agent-type のタグが付かない
 export CLAUDE_CODE_GATEWAY_HINT_HEADERS=1
 
+# Kong の /v1/models は claude-smart も返すが、gateway discovery を有効にすると /model の既存の並びまで変わるので、1 件だけ足す
+export ANTHROPIC_CUSTOM_MODEL_OPTION="${ANTHROPIC_CUSTOM_MODEL_OPTION:-claude-smart}"
+if [ "$ANTHROPIC_CUSTOM_MODEL_OPTION" = claude-smart ]; then
+  export ANTHROPIC_CUSTOM_MODEL_OPTION_NAME="${ANTHROPIC_CUSTOM_MODEL_OPTION_NAME:-Smart (Kong)}"
+  export ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION="${ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION:-Kong の Intelligent Routing が opus / sonnet / haiku から選ぶ}"
+fi
+
 # Authorization は claude.ai の OAuth トークンが使うので、Kong の認証は apikey で送る
 headers="apikey: ${key}"
 
