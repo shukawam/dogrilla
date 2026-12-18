@@ -14,7 +14,7 @@ networks:
 
 services:
   kong:
-    image: kong/kong-ai-gateway:2.3.1
+    image: kong/kong-ai-gateway:2.4.0
     networks: [kong-network]
     restart: on-failure
     # 平文 http で Max / ChatGPT のトークンが流れるので、ループバック以外に公開しない
