@@ -122,6 +122,24 @@ ai_gateways:
                 type: openai
                 upstream_url: http://codex-upstream:8080/backend-api/codex/responses
             name: gpt-6-astra
+      - ref: codex-gpt-6.3-astra
+        name: gpt-6.3-astra
+        display_name: gpt-6.3-astra (ChatGPT subscription)
+        <<: [*model-base, *codex]
+        config: {<<: *model-config, route: {paths: [/codex], model: {body_param: model, values: [gpt-6.3-astra]}}}
+        targets: [{<<: *codex-target, name: gpt-6.3-astra}]
+      - ref: codex-gpt-6.2-astra
+        name: gpt-6.2-astra
+        display_name: gpt-6.2-astra (ChatGPT subscription)
+        <<: [*model-base, *codex]
+        config: {<<: *model-config, route: {paths: [/codex], model: {body_param: model, values: [gpt-6.2-astra]}}}
+        targets: [{<<: *codex-target, name: gpt-6.2-astra}]
+      - ref: codex-gpt-6.2-sol
+        name: gpt-6.2-sol
+        display_name: gpt-6.2-sol (ChatGPT subscription)
+        <<: [*model-base, *codex]
+        config: {<<: *model-config, route: {paths: [/codex], model: {body_param: model, values: [gpt-6.2-sol]}}}
+        targets: [{<<: *codex-target, name: gpt-6.2-sol}]
       - ref: codex-gpt-6.1-sol
         name: gpt-6.1-sol
         display_name: gpt-6.1-sol (ChatGPT subscription)
