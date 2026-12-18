@@ -51,6 +51,7 @@ Claude Code の `/status` で、Anthropic base URL が `http://localhost:18000/c
 
 - 複数の Claude アカウントを使い分けるときは、`CLAUDE_CONFIG_DIR=~/.claude-other claude-kong` のようにプロファイルを分けます。利用者を分けて集計したいなら、`KONG_VIRTUAL_KEY=... claude-kong` で別の Principal の Virtual Key を渡します。
 - Git リポジトリの中で起動すると、リポジトリ名とブランチを Konnect のタグ（`scm-*`）に送ります。送りたくないディレクトリは `.env` の `SCM_TAG_EXCLUDE_DIRS` に書きます。
+- `claude-kong` / `codex-kong` は、smart を使わなかったら使っていたモデルを `routing-baseline` タグに送ります（起動時の `--model` / `-m`、なければ Claude Code の settings.json や `~/.codex/config.toml` の `model`。`*-smart` は飛ばす）。smart で答えた依頼のトークンをこのモデルの料金で計算し直せば、Intelligent Routing で下がった額の目安になります。決め打ちしたいときは `SMART_BASELINE_MODEL`、試行を分けたいときは `AI_COST_EXPERIMENT`（`experiment` タグ）を指定します。
 - Virtual Key を `.env` に置きたくないときは、`KONG_VIRTUAL_KEY` を空にして `KONG_VIRTUAL_KEY_OP_REF="op://..."` を設定します。呼び出し時の環境変数（`KONG_VIRTUAL_KEY`、`KONG_VIRTUAL_KEY_OP_REF` の順）は `.env` より優先されます。
 
 ## agy について
