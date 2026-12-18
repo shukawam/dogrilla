@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# usage: scripts/smart-models.sh <apply|delete|present>
+# usage: scripts/smart-models.sh <apply|park|delete|present>
 # Intelligent Routing の Model は kongctl（1.26 〜 1.33）の宣言に書けないので、config/smart-models.json から API で直接作る
 set -euo pipefail
 # shellcheck source=../lib/env.sh
@@ -74,10 +74,18 @@ case "${1:-}" in
       upsert models "$body" | jq -c '{name, targets: [.targets[].name], balancer: .config.balancer.algorithm}'
     done
     ;;
+  park)
+    # kongctl が読めないのは balancer の intelligent だけ。消すと作り直しで Model の ID が変わり、ID しか持たない Cost Management のイベントと Observability で smart を追えなくなる
+    for name in $(jq -r '.models[].name' "$SPEC"); do
+      body=$(api GET "/v1/ai-gateways/$gw/models/$name" 2>/dev/null) || continue
+      jq -c 'del(.id, .created_at, .updated_at) | .config.balancer = {algorithm: "round-robin"}' <<<"$body" \
+        | api PUT "/v1/ai-gateways/$gw/models/$name" -d @- | jq -c '{name, balancer: .config.balancer.algorithm}'
+    done
+    ;;
   delete)
     for name in $(jq -r '.models[].name' "$SPEC"); do
       api DELETE "/v1/ai-gateways/$gw/models/$name" -o /dev/null -w "deleted $name (%{http_code})\n" || true
     done
     ;;
-  *) die "usage: scripts/smart-models.sh <apply|delete|present>" ;;
+  *) die "usage: scripts/smart-models.sh <apply|park|delete|present>" ;;
 esac
