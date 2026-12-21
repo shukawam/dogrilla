@@ -30,6 +30,11 @@ render() {
 
 kongctl_run() {
   render
+  # kongctl（1.33 まで）は intelligent の Model があると Model の一覧を読めず、plan ごと失敗する。round-robin に退避してから戻す
+  if [ -n "$("$ROOT/scripts/smart-models.sh" present)" ]; then
+    "$ROOT/scripts/smart-models.sh" park >&2
+    trap '"$ROOT/scripts/smart-models.sh" apply >&2' EXIT
+  fi
   # kongctl は書き込み専用の秘密を比較しないので、--write-secrets 無しでは .env だけ変えても更新が走らない
   kongctl "$1" konnect -f "$ROOT/config/kongctl.yaml" --base-dir "$ROOT" --base-url "$API" --pat "$PAT" --write-secrets "${@:2}"
 }

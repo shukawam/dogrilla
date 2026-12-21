@@ -51,6 +51,7 @@ Claude Code の `/status` で、Anthropic base URL が `http://localhost:18000/c
 
 - 複数の Claude アカウントを使い分けるときは、`CLAUDE_CONFIG_DIR=~/.claude-other claude-kong` のようにプロファイルを分けます。利用者を分けて集計したいなら、`KONG_VIRTUAL_KEY=... claude-kong` で別の Principal の Virtual Key を渡します。
 - Git リポジトリの中で起動すると、リポジトリ名とブランチを Konnect のタグ（`scm-*`）に送ります。送りたくないディレクトリは `.env` の `SCM_TAG_EXCLUDE_DIRS` に書きます。
+- `claude-kong` / `codex-kong` は、smart を使わなかったら使っていたモデルを `routing-baseline` タグに送ります（起動時の `--model` / `-m`、なければ Claude Code の settings.json や `~/.codex/config.toml` の `model`。`*-smart` は飛ばす）。smart で答えた依頼のトークンをこのモデルの料金で計算し直せば、Intelligent Routing で下がった額の目安になります。決め打ちしたいときは `SMART_BASELINE_MODEL`、試行を分けたいときは `AI_COST_EXPERIMENT`（`experiment` タグ）を指定します。
 - Virtual Key を `.env` に置きたくないときは、`KONG_VIRTUAL_KEY` を空にして `KONG_VIRTUAL_KEY_OP_REF="op://..."` を設定します。呼び出し時の環境変数（`KONG_VIRTUAL_KEY`、`KONG_VIRTUAL_KEY_OP_REF` の順）は `.env` より優先されます。
 
 ## agy について
@@ -61,6 +62,22 @@ agy は Cloud Code の API（`daily-cloudcode-pa.googleapis.com/v1internal:*`）
 - agy のモデル ID には effort（`-low` / `-high` など）が付きますが、Kong の価格表にあるのは付かない名前（`gemini-4-neon` など）です。Model 名はそちらに合わせ、effort 付きの ID を `values` に並べます。
 - `CLOUD_CODE_URL` は公開された設定ではないので、agy の更新で効かなくなるかもしれません。そのとき agy は Google に直接つながって動き続けるので、`agy-kong` は終了時に中継へ一度もリクエストが来ていなければ警告を出します。
 - `GEMINI_API_KEY` / `GOOGLE_API_KEY` / `AGY_LLM_GATEWAY_*` があると Google ログインではない経路（API 課金かゲートウェイ認証）になります。`agy-kong` は外します。
+
+## smart モデル（Intelligent Routing）
+
+`claude-smart` / `codex-smart` は、Kong の Intelligent Routing が依頼の種類を分類し、候補のモデル（`config/smart-models.json` の `targets`）からコストと品質の釣り合いで 1 つを選ぶ Model です。分類は会話の最初の 1 回だけで、その後は同じモデルに固定されます。org で Intelligent Routing が有効になっている必要があります（private beta。#ask-intelligent-routing で org ID を伝えて頼む）。
+
+```bash
+claude-kong --model claude-smart   # /model の一覧にも「Smart (Kong)」として出る
+codex-kong -m codex-smart
+```
+
+- 分類には TypeSafe の jev を Kong の `/jev` 経由で使います。Konnect のゲートウェイに Vault `vault`（Config Store 型）を作り、`TYPESAFE_API_KEY` に `Bearer <key>` を保存してから `scripts/smart-models.sh apply` を実行します。別の Vault やキーそのものを使うときは `.env` の `TYPESAFE_AUTH_REF` / `TYPESAFE_API_KEY` に書きます。
+- smart の Model と jev は kongctl（1.33 まで）の宣言に書けないので、`scripts/smart-models.sh` が API で作ります。kongctl は intelligent の Model があると Model の一覧を読めないため、`mise run diff` / `sync` / `setup` の間だけ smart の Model を round-robin に切り替えて戻します（消して作り直すと Model の ID が変わり、集計で smart を追えなくなる）。戻すときに classifier の Virtual Key を入れ直すので、`.env` に鍵を置いていないなら `KONG_VIRTUAL_KEY_OP_REF` を付けて実行します。
+- 手元の classifier（Kong/ai-intelligent-router-classifier をビルドしたもの）も使えます。`config/smart-models.json` の `classifier` を `local` にし、`COMPOSE_PROFILES=smart` で `classifier` と `classifier-shim` を起動します。Kong 2.4.0 とは要求の形が合わないので `classifier-shim` が変換しますが、512 トークンしか読めないため Claude Code の依頼はほぼ general 扱いになります。
+- `agy-smart` は Konnect にはありますが、agy の中継が未対応なのでまだ使えません。
+- `mise run savings` は、smart が答えた依頼の実際の額と、`routing-baseline` のモデルで答えていた場合の額を並べます（`-- --since 30d`、`--experiment <名前>`、`--csv`）。単価は Konnect が額を付けるのと同じ Gateway の価格表から取ります。イベントにはキャッシュ書き込みの TTL の内訳が無いので、実際の額から 1 時間 TTL の割合を逆算して基準の額にも使います。`routing-baseline` タグが無い依頼は `(タグ無し)` として実際の額だけを出します。
+- smart の依頼は、イベント上は選ばれたモデル名で記録され、smart を通ったかは Model の ID でしか分かりません。消した smart の Model の ID は名前を引けないので、集計に含めたいときは `.env` の `SMART_MODEL_IDS_EXTRA` にカンマ区切りで書きます。
 
 ## 注意点
 
@@ -76,6 +93,8 @@ agy は Cloud Code の API（`daily-cloudcode-pa.googleapis.com/v1internal:*`）
 | `.env` | 各自の設定と秘密情報（git 管理外）。雛形は `.env.example` |
 | `config/kongctl.yaml.tmpl` | Konnect の宣言的設定。`config/kongctl.yaml` はここから生成される（git 管理外） |
 | `compose.yaml` | DP と Codex 用の中継。手元だけの変更は `compose.override.yaml`（git 管理外）に書く |
+| `config/smart-models.json` | smart の Model と jev、classifier の選択。`scripts/smart-models.sh apply` が API で反映する |
+| `classifier-shim/nginx.conf` | Kong と手元の classifier の要求の形の違いを埋める中継（`smart` profile のときだけ起動） |
 | `codex-upstream/nginx.conf` | ChatGPT のバックエンドへの中継 |
 | `agy-upstream/nginx.conf` | Kong から Cloud Code への中継（compose に常駐） |
 | `agy-front/nginx.conf` | agy から Kong への前段の中継（`agy-kong` が起動ごとに立てる） |
