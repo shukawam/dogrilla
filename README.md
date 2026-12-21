@@ -73,9 +73,11 @@ codex-kong -m codex-smart
 ```
 
 - 分類には TypeSafe の jev を Kong の `/jev` 経由で使います。Konnect のゲートウェイに Vault `vault`（Config Store 型）を作り、`TYPESAFE_API_KEY` に `Bearer <key>` を保存してから `scripts/smart-models.sh apply` を実行します。別の Vault やキーそのものを使うときは `.env` の `TYPESAFE_AUTH_REF` / `TYPESAFE_API_KEY` に書きます。
-- smart の Model と jev は kongctl（1.33 まで）の宣言に書けないので、`scripts/smart-models.sh` が API で作ります。kongctl は intelligent の Model があると Model の一覧を読めないため、`mise run diff` / `sync` / `setup` は smart の Model をいったん消してから戻します。
+- smart の Model と jev は kongctl（1.33 まで）の宣言に書けないので、`scripts/smart-models.sh` が API で作ります。kongctl は intelligent の Model があると Model の一覧を読めないため、`mise run diff` / `sync` / `setup` の間だけ smart の Model を round-robin に切り替えて戻します（消して作り直すと Model の ID が変わり、集計で smart を追えなくなる）。戻すときに classifier の Virtual Key を入れ直すので、`.env` に鍵を置いていないなら `KONG_VIRTUAL_KEY_OP_REF` を付けて実行します。
 - 手元の classifier（Kong/ai-intelligent-router-classifier をビルドしたもの）も使えます。`config/smart-models.json` の `classifier` を `local` にし、`COMPOSE_PROFILES=smart` で `classifier` と `classifier-shim` を起動します。Kong 2.4.0 とは要求の形が合わないので `classifier-shim` が変換しますが、512 トークンしか読めないため Claude Code の依頼はほぼ general 扱いになります。
 - `agy-smart` は Konnect にはありますが、agy の中継が未対応なのでまだ使えません。
+- `mise run savings` は、smart が答えた依頼の実際の額と、`routing-baseline` のモデルで答えていた場合の額を並べます（`-- --since 30d`、`--experiment <名前>`、`--csv`）。単価は Konnect が額を付けるのと同じ Gateway の価格表から取ります。イベントにはキャッシュ書き込みの TTL の内訳が無いので、実際の額から 1 時間 TTL の割合を逆算して基準の額にも使います。`routing-baseline` タグが無い依頼は `(タグ無し)` として実際の額だけを出します。
+- smart の依頼は、イベント上は選ばれたモデル名で記録され、smart を通ったかは Model の ID でしか分かりません。消した smart の Model の ID は名前を引けないので、集計に含めたいときは `.env` の `SMART_MODEL_IDS_EXTRA` にカンマ区切りで書きます。
 
 ## 注意点
 

@@ -55,6 +55,10 @@ run = "scripts/konnect.sh diff"
 description = "宣言的設定を適用する（宣言から消したリソースは削除される）"
 run = "scripts/konnect.sh sync"
 
+[tasks.savings]
+description = "smart が答えた依頼の額を、smart を使わなかった場合のモデル（routing-baseline）の額と比べる（mise run savings -- --since 30d）"
+run = "scripts/smart-savings.sh"
+
 [tasks.up]
 description = "DP を起動する"
 run = "bin/kong-up"
